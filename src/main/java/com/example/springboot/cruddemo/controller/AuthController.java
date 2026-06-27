@@ -1,11 +1,13 @@
 package com.example.springboot.cruddemo.controller;
 
 import com.example.springboot.cruddemo.Security.JwtService;
-import com.example.springboot.cruddemo.DAO.UserRepository;
-import com.example.springboot.cruddemo.entity.UserEntity;
+import com.example.springboot.cruddemo.dto.AuthResponse;
+import com.example.springboot.cruddemo.dto.LoginRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -14,43 +16,32 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final UserDetailsService userDetailsService;
 
-    public AuthController(AuthenticationManager authenticationManager, 
-                          JwtService jwtService, 
-                          UserRepository userRepository, 
-                          PasswordEncoder passwordEncoder) {
+    public AuthController(AuthenticationManager authenticationManager,
+                          JwtService jwtService,
+                          UserDetailsService userDetailsService) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-    }
-
-    @PostMapping("/register")
-    public String register(@RequestBody UserEntity user) {
-        // Hash the password before saving
-        user.setPassword(passwordEncoder.encode(user.getPassword()));
-        userRepository.save(user);
-        return "User registered successfully";
+        this.userDetailsService = userDetailsService;
     }
 
     @PostMapping("/login")
-    public String login(@RequestBody UserEntity user) {
-        // Authenticate the user credentials
+    public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest loginRequest) {
+        // Authenticate user
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(user.getUsername(), user.getPassword())
+            new UsernamePasswordAuthenticationToken(
+                loginRequest.getUsername(),
+                loginRequest.getPassword()
+            )
         );
 
-        // Fetch user from DB to generate token
-        var userDetails = userRepository.findByUsername(user.getUsername())
-                .orElseThrow();
-        
-        // Return JWT
-        return jwtService.generateToken(org.springframework.security.core.userdetails.User
-                .withUsername(userDetails.getUsername())
-                .password(userDetails.getPassword())
-                .roles(userDetails.getRole())
-                .build());
+        // Load user details
+        UserDetails userDetails = userDetailsService.loadUserByUsername(loginRequest.getUsername());
+
+        // Generate JWT token
+        String jwtToken = jwtService.generateToken(userDetails);
+
+        return ResponseEntity.ok(new AuthResponse(jwtToken));
     }
 }
